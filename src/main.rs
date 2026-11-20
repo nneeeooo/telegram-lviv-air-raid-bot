@@ -614,7 +614,7 @@ async fn main() -> Result<()> {
     for (chat, id) in &known {
         app.bot.note(*chat, *id);
     }
-    if let Err(e) = app.bot.set_commands(&[("start", "Почати / статус бота"), ("refresh", "Оновити зараз"), ("stop", "Зупинити")]).await {
+    if let Err(e) = app.bot.set_commands(&[("start", "Почати / статус бота"), ("refresh", "Оновити зараз")]).await {
         eprintln!("setMyCommands: {}", e.text());
     }
     let (n, tried) = app.bot.clean_all().await;
@@ -726,15 +726,6 @@ async fn main() -> Result<()> {
                 let cmd = text.split(['@', ' ']).next().unwrap_or("").to_string();
                 let known = app.sessions.lock().await.contains_key(&chat);
                 match cmd.as_str() {
-                    "/stop" => {
-                        let old = app.sessions.lock().await.remove(&chat);
-                        save_sessions(&*app.sessions.lock().await);
-                        let ids: Vec<i64> = old.iter().flat_map(|o| [Some(o.card), o.info]).flatten().collect();
-                        for id in ids {
-                            app.bot.delete(chat, id).await.ok();
-                        }
-                        app.bot.send_text(chat, "Зупинив оновлення. /start — почати знову.").await.ok();
-                    }
                     "/refresh" if known => {
                         if app.busy.lock().await.insert(chat) {
                             *app.last.lock().await = None; // drop cache: refetch now
