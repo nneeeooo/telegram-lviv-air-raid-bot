@@ -614,6 +614,9 @@ async fn main() -> Result<()> {
     for (chat, id) in &known {
         app.bot.note(*chat, *id);
     }
+    if let Err(e) = app.bot.set_commands(&[("start", "Почати / статус бота"), ("refresh", "Оновити зараз"), ("stop", "Зупинити")]).await {
+        eprintln!("setMyCommands: {}", e.text());
+    }
     let (n, tried) = app.bot.clean_all().await;
     println!("cleaned {n} chat(s), {tried} message ids");
     for (chat, _) in known {
@@ -732,6 +735,13 @@ async fn main() -> Result<()> {
                         }
                         app.bot.send_text(chat, "Зупинив оновлення. /start — почати знову.").await.ok();
                     }
+                    "/refresh" if known => {
+                        if app.busy.lock().await.insert(chat) {
+                            *app.last.lock().await = None; // drop cache: refetch now
+                            app.refresh_now(chat).await;
+                            app.busy.lock().await.remove(&chat);
+                        }
+                    }
                     "/start" | "/map" => {
                         let full = !known && app.sessions.lock().await.len() >= MAX_SESSIONS;
                         if full {
@@ -739,6 +749,11 @@ async fn main() -> Result<()> {
                         } else if app.busy.lock().await.insert(chat) {
                             app.start(chat).await;
                             app.busy.lock().await.remove(&chat);
+                            // Short status: an answer at all means the bot runs. Auto-deleted to keep two messages.
+                            if let Ok(id) = app.bot.send_text(chat, "✅ Бот працює").await {
+                                tokio::time::sleep(Duration::from_secs(30)).await;
+                                app.bot.delete(chat, id).await.ok();
+                            }
                         }
                     }
                     _ if !known => {
